@@ -1,0 +1,6 @@
+frontend:
+  build: ./Frontend
+  ports:
+    - "3000:4173"
+  depends_on:
+    - Backend

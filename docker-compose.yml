@@ -1,0 +1,94 @@
+services:
+  backend:
+    build: ./Backend
+    container_name: laravel_backend
+    volumes:
+      - ./Backend:/var/www
+    ports:
+      - "8000:8000"
+    command: php artisan serve --host=0.0.0.0 --port=8000
+    depends_on:
+      - db
+
+  frontend:
+    build: ./Frontend
+    container_name: react_frontend
+    ports:
+      - "3000:4173"  # Vite preview par défaut
+    environment:
+      - VITE_API_URL=http://backend:8000
+    depends_on:
+      - backend
+
+  db:
+    image: mysql:8.0
+    container_name: mysql_db
+    environment:
+      MYSQL_DATABASE: skattitude
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+
+  # ✅ SERVICE DE BACKUP AUTOMATIQUE
+  backup:
+    image: alpine:latest
+    container_name: skattitude_backup
+    depends_on:
+      - db
+    volumes:
+      - ./scripts/backup.sh:/backup.sh:ro  # Script en lecture seule
+      - ./backups:/var/www/backups         # Dossier backups partagé
+      - /var/run/docker.sock:/var/run/docker.sock  # Accès à Docker
+    environment:
+      - TZ=Africa/Casablanca  # Timezone Maroc (pour les horaires corrects)
+    entrypoint: /bin/sh
+    command: |
+      -c "
+      echo '🚀 Service de backup Skattitude démarré'
+      
+      # Installer les dépendances nécessaires
+      apk add --no-cache docker-cli bash tzdata
+      
+      echo '✅ Docker CLI installé'
+      echo '📅 Timezone: Africa/Casablanca'
+      echo '⏰ Backup programmé: 1er de chaque mois à 2h du matin'
+      echo '📦 Rétention: 90 jours'
+      echo ''
+      
+      # Boucle infinie pour vérifier l'heure
+      while true; do
+        CURRENT_DAY=\$$(date +%d)
+        CURRENT_HOUR=\$$(date +%H)
+        CURRENT_TIME=\$$(date '+%Y-%m-%d %H:%M:%S')
+        
+        # Backup le 1er de chaque mois à 2h du matin
+        if [ \"\$$CURRENT_DAY\" = \"01\" ] && [ \"\$$CURRENT_HOUR\" = \"02\" ]; then
+          echo \"\"
+          echo \"═══════════════════════════════════════════\"
+          echo \"🕒 Heure du backup mensuel détectée !\"
+          echo \"📅 Date: \$$CURRENT_TIME\"
+          echo \"═══════════════════════════════════════════\"
+          echo \"\"
+          
+          /bin/bash /backup.sh
+          
+          echo \"\"
+          echo \"⏳ Attente de 24h pour éviter les doublons...\"
+          sleep 86400
+        else
+          # Vérifier toutes les heures
+          # Afficher un message toutes les 24h pour montrer que le service est actif
+          CURRENT_MINUTE=\$$(date +%M)
+          if [ \"\$$CURRENT_HOUR\" = \"00\" ] && [ \"\$$CURRENT_MINUTE\" = \"00\" ]; then
+            echo \"✓ Service backup actif - \$$CURRENT_TIME - Prochain backup: 1er du mois à 2h\"
+          fi
+          sleep 3600
+        fi
+      done
+      "
+    restart: unless-stopped
+
+volumes:
+  db_data:

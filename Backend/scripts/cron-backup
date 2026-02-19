@@ -1,0 +1,2 @@
+# Exécuter le backup le 1er de chaque mois à 2h du matin
+0 2 1 * * /var/www/scripts/backup.sh

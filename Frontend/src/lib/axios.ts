@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const api = axios.create({
-  baseURL: 'http://127.0.0.1:8000',
+  baseURL: 'http://localhost:8000', // <-- utiliser localhost ici
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
@@ -26,5 +26,7 @@ api.interceptors.request.use(
     return Promise.reject(error);
   }
 );
+export const getCsrfCookie = () => api.get('/sanctum/csrf-cookie');
+
 
 export default api;
