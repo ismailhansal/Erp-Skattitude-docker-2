@@ -33,12 +33,12 @@ class ClientController extends Controller
     {
         $request->validate([
             'nom_societe' => 'required|string',
-            'adresse' => 'required|string',
-            'ville' => 'required|string',
-            'pays' => 'required|string',
+            'adresse' => 'nullable|string',
+            'ville' => 'nullable|string',
+            'pays' => 'nullable|string',
             'ice' => 'nullable|string',
-            'telephone' => 'required|string',
-            'email' => 'required|email',
+            'telephone' => 'nullable|string',
+            'email' => 'nullable|email',
         ]);
 
         $client = Client::create($request->only([
