@@ -34,6 +34,7 @@ interface Facture {
   total_ttc: number;
   statut: string;
   client?: Client;
+  created_at : string;
 }
 
 interface Devis {
@@ -77,8 +78,12 @@ const Dashboard: React.FC = () => {
         clients: clientsRes.data.length,
       });
 
-      setFactures(facturesRes.data);
-      setDevis(devisRes.data);
+      setFactures([...facturesRes.data].sort((a, b) => 
+      new Date(b.created_at).getTime() - new Date(a.date_facture).getTime()
+    ));
+    setDevis([...devisRes.data].sort((a, b) => 
+      new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    ));
       setClients(clientsRes.data);
     } catch (error) {
       console.error('❌ Erreur chargement dashboard:', error);

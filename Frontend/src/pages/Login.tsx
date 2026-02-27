@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -6,15 +6,43 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import logo from '@/assets/logo.png';
+import axios from 'axios';
+
+interface EntrepriseConfig {
+  id: number;
+  nom: string;
+  logo: string | null;
+}
 
 const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [entreprise, setEntreprise] = useState<EntrepriseConfig | null>(null);
   const { login } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
+
+  useEffect(() => {
+    const fetchEntreprise = async () => {
+      try {
+        // ✅ URL directe sans authentification
+        const response = await axios.get('http://localhost:8000/api/entreprise', {
+          withCredentials: false, // ✅ Pas de cookies
+          headers: {
+            'Accept': 'application/json',
+          }
+        });
+        
+        console.log('✅ Entreprise chargée:', response.data);
+        setEntreprise(response.data);
+      } catch (error) {
+        console.error('❌ Erreur chargement entreprise:', error);
+      }
+    };
+
+    fetchEntreprise();
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,7 +53,7 @@ const Login: React.FC = () => {
       if (success) {
         toast({
           title: 'Connexion réussie',
-          description: 'Bienvenue sur Skattitude',
+          description: `Bienvenue sur ${entreprise?.nom || 'votre espace'}`,
         });
         navigate('/dashboard');
       } else {
@@ -40,12 +68,28 @@ const Login: React.FC = () => {
     }
   };
 
+  // ✅ URL directe pour le logo
+  const logoUrl = entreprise?.logo 
+    ? `http://localhost:8000${entreprise.logo}` 
+    : '';
+  const entrepriseName = entreprise?.nom || '';
+
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="w-full max-w-md animate-scale-in">
         <div className="flex flex-col items-center mb-8">
-          <img src={logo} alt="Skattitude" className="h-20 w-20 mb-4" />
-          <h1 className="font-serif text-3xl font-bold text-foreground">Skattitude</h1>
+          {logoUrl && (
+            <img 
+              src={logoUrl} 
+              alt={entrepriseName} 
+              className="h-20 w-20 mb-4 object-contain"
+            />
+          )}
+          {entrepriseName && (
+            <h1 className="font-serif text-3xl font-bold text-foreground">
+              {entrepriseName}
+            </h1>
+          )}
           <p className="text-muted-foreground mt-2">Agence événementielle & hôtesses</p>
         </div>
 
@@ -95,9 +139,11 @@ const Login: React.FC = () => {
           </CardContent>
         </Card>
 
-        <p className="text-center text-sm text-muted-foreground mt-6">
-          © 2026 Skattitude. Tous droits réservés.
-        </p>
+        {entrepriseName && (
+          <p className="text-center text-sm text-muted-foreground mt-6">
+            © 2026 {entrepriseName}. Tous droits réservés.
+          </p>
+        )}
       </div>
     </div>
   );

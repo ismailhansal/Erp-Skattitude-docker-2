@@ -200,19 +200,28 @@ const ClientVente: React.FC = () => {
     { 
       key: 'dateCreation', 
       header: 'Création', 
-      render: (item: Devis) => format(item.dateCreation, 'dd MMM yyyy', { locale: fr }) 
-    },
+      render: (item: Devis) =>
+        item.dateCreation
+          ? format(item.dateCreation, 'dd MMM yyyy', { locale: fr })
+          : '—'    },
     { 
       key: 'dateEvenement', 
       header: 'Événement', 
-      render: (item: Devis) => {
-        const isPast = !item.estFacture && isBefore(item.dateEvenement, today);
-        return (
-          <span className={isPast ? 'text-destructive font-medium' : ''}>
-            {format(item.dateEvenement, 'dd MMM yyyy', { locale: fr })}
-          </span>
-        );
-      } 
+      //nouveau pour date d'evenement bug page blanche
+    render: (item: Devis) => {
+  if (!item.dateEvenement) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+
+  const isPast =
+    !item.estFacture && isBefore(item.dateEvenement, today);
+
+  return (
+    <span className={isPast ? 'text-destructive font-medium' : ''}>
+      {format(item.dateEvenement, 'dd MMM yyyy', { locale: fr })}
+    </span>
+  );
+} 
     },
     { 
       key: 'status', 

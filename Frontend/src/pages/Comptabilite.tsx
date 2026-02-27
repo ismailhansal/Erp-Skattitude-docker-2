@@ -36,6 +36,7 @@ interface Facture {
   client_id: number;
   numero_facture: string;
   date_echeance: string;
+  created_at : string;
   total_ttc: number;
   statut: string;
 }
@@ -90,8 +91,12 @@ const Comptabilite: React.FC = () => {
         clients: clientsRes.data.length,
       });
 
-      setFactures(facturesRes.data);
-      setDevis(devisRes.data);
+          setFactures([...facturesRes.data].sort((a, b) => 
+      new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    ));
+      setDevis([...devisRes.data].sort((a, b) => 
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      ));
       setClients(clientsRes.data);
     } catch (error) {
       console.error('❌ Erreur chargement comptabilité:', error);

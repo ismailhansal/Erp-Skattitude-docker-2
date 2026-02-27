@@ -1,16 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import { Save, Building2, FileText, Palette, Loader2 } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Save, Building2, Palette, Settings, Loader2, Upload, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { useEntrepriseContext } from '@/contexts/EntrepriseContext';
 import api from '@/lib/axios';
-import logo from '@/assets/logo.png';
 
 interface ConfigState {
   id?: number;
@@ -28,12 +27,14 @@ interface ConfigState {
   rib: string;
   mentionsLegales: string;
   couleurAccent: string;
+  afficherNombreJours: boolean;
+  afficherDateEvenement: boolean;
 }
 
 const Configuration: React.FC = () => {
   const { toast } = useToast();
   const { config: entrepriseConfig, loading: loadingContext, reloadConfig } = useEntrepriseContext();
-  
+
   const [config, setConfig] = useState<ConfigState>({
     nomEntreprise: '',
     adresse: '',
@@ -49,8 +50,17 @@ const Configuration: React.FC = () => {
     rib: '',
     mentionsLegales: '',
     couleurAccent: '#a06464',
+    afficherNombreJours: true,
+    afficherDateEvenement: true,
   });
+
   const [saving, setSaving] = useState(false);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string>('');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+
+  // ✅ Garde le chemin du logo courant (mis à jour après chaque upload réussi)
+  const currentLogoPath = useRef<string>('');
 
   // Charger les données depuis le contexte
   useEffect(() => {
@@ -71,15 +81,99 @@ const Configuration: React.FC = () => {
         rib: entrepriseConfig.RIB || '',
         mentionsLegales: entrepriseConfig.mentions_legales || '',
         couleurAccent: entrepriseConfig.couleur_accent || '#a06464',
+        afficherNombreJours: entrepriseConfig.afficher_nombre_jours ?? true,
+        afficherDateEvenement: entrepriseConfig.afficher_date_evenement ?? true,
       });
+
+      if (entrepriseConfig.logo) {
+        // ✅ Sauvegarder le chemin et afficher avec cache-buster
+        currentLogoPath.current = entrepriseConfig.logo;
+        setLogoPreview(`${api.defaults.baseURL}${entrepriseConfig.logo}?t=${Date.now()}`);
+      }
     }
   }, [entrepriseConfig]);
+
+  const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      toast({
+        title: 'Erreur',
+        description: 'Veuillez sélectionner une image (PNG, JPG, JPEG)',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      toast({
+        title: 'Erreur',
+        description: 'La taille du fichier ne doit pas dépasser 2MB',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    setLogoFile(file);
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setLogoPreview(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleUploadLogo = async () => {
+    if (!logoFile) return;
+
+    try {
+      setUploadingLogo(true);
+
+      const formData = new FormData();
+      formData.append('logo', logoFile);
+
+      const response = await api.post('/api/entreprise/upload-logo', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      toast({ title: 'Logo uploadé', description: 'Le logo a été mis à jour avec succès.' });
+
+      // ✅ Mettre à jour le chemin courant ET le preview avec cache-buster
+      const newLogoPath = response.data.logo;
+      currentLogoPath.current = newLogoPath;
+      setLogoPreview(`${api.defaults.baseURL}${newLogoPath}?t=${Date.now()}`);
+
+      setLogoFile(null);
+      await reloadConfig();
+      window.location.reload(); // ✅ Équivalent F5
+
+    } catch (error: any) {
+      console.error('Erreur upload logo:', error);
+      toast({
+        title: 'Erreur',
+        description: error.response?.data?.message || "Impossible d'uploader le logo.",
+        variant: 'destructive',
+      });
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
+  const handleRemoveLogo = () => {
+    setLogoFile(null);
+    // ✅ Utilise currentLogoPath.current (pas entrepriseConfig.logo qui peut être périmé)
+    if (currentLogoPath.current) {
+      setLogoPreview(`${api.defaults.baseURL}${currentLogoPath.current}?t=${Date.now()}`);
+    } else {
+      setLogoPreview('');
+    }
+  };
 
   const handleSave = async () => {
     try {
       setSaving(true);
 
-      // Mapper les données frontend → backend
       const dataToSave = {
         nom: config.nomEntreprise,
         adresse: config.adresse,
@@ -95,19 +189,20 @@ const Configuration: React.FC = () => {
         RIB: config.rib,
         mentions_legales: config.mentionsLegales,
         couleur_accent: config.couleurAccent,
+        afficher_nombre_jours: config.afficherNombreJours,
+        afficher_date_evenement: config.afficherDateEvenement,
       };
 
       if (config.id) {
-        // Mise à jour
         await api.put(`/api/entreprise/${config.id}`, dataToSave);
       } else {
-        // Création
         const response = await api.post('/api/entreprise', dataToSave);
         setConfig(prev => ({ ...prev, id: response.data.id }));
       }
 
-      // Recharger la config dans le contexte (va appliquer la couleur automatiquement)
       await reloadConfig();
+      window.location.reload(); // ✅
+
 
       toast({
         title: 'Configuration enregistrée',
@@ -126,11 +221,9 @@ const Configuration: React.FC = () => {
   };
 
   const handleChange = (field: keyof ConfigState, value: string) => {
-    setConfig((prev) => ({ ...prev, [field]: value }));
+    setConfig(prev => ({ ...prev, [field]: value }));
 
-    // Aperçu en temps réel de la couleur (sans sauvegarder)
     if (field === 'couleurAccent') {
-      // Conversion HEX → HSL pour Tailwind
       const hexToHSL = (hex: string): string => {
         hex = hex.replace('#', '');
         const r = parseInt(hex.substring(0, 2), 16) / 255;
@@ -161,6 +254,10 @@ const Configuration: React.FC = () => {
         console.error('Erreur conversion couleur:', error);
       }
     }
+  };
+
+  const handleBooleanToggle = (field: 'afficherNombreJours' | 'afficherDateEvenement') => {
+    setConfig(prev => ({ ...prev, [field]: !prev[field] }));
   };
 
   if (loadingContext) {
@@ -194,18 +291,18 @@ const Configuration: React.FC = () => {
       />
 
       <Tabs defaultValue="entreprise" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-3 max-w-lg">
+        <TabsList className="grid w-full grid-cols-3 max-w-2xl">
           <TabsTrigger value="entreprise">
             <Building2 className="h-4 w-4 mr-2" />
             Entreprise
           </TabsTrigger>
-          <TabsTrigger value="documents">
-            <FileText className="h-4 w-4 mr-2" />
-            Documents
-          </TabsTrigger>
           <TabsTrigger value="apparence">
             <Palette className="h-4 w-4 mr-2" />
             Apparence
+          </TabsTrigger>
+          <TabsTrigger value="parametres">
+            <Settings className="h-4 w-4 mr-2" />
+            Paramètres
           </TabsTrigger>
         </TabsList>
 
@@ -214,21 +311,85 @@ const Configuration: React.FC = () => {
             <Card>
               <CardHeader>
                 <CardTitle>Informations générales</CardTitle>
-                <CardDescription>
-                  Ces informations apparaîtront sur vos documents
-                </CardDescription>
+                <CardDescription>Ces informations apparaîtront sur vos documents</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex items-center gap-4 mb-6">
-                  <img
-                    src={logo}
-                    alt="Logo"
-                    className="h-16 w-16 rounded-lg object-contain bg-muted p-2"
-                  />
-                  <div>
-                    <Label>Logo de l'entreprise</Label>
-                    <p className="text-sm text-muted-foreground">PNG ou JPG, max 2MB</p>
-                  </div>
+                {/* Upload Logo */}
+                <div className="space-y-4">
+                  <Label>Logo de l'entreprise</Label>
+
+                  {logoPreview ? (
+                    <div className="flex items-center gap-4">
+                      <div className="relative">
+                        <img
+                          src={logoPreview}
+                          alt="Logo"
+                          className="h-24 w-24 rounded-lg object-contain bg-muted p-2 border"
+                        />
+                        {logoFile && (
+                          <button
+                            onClick={handleRemoveLogo}
+                            className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full p-1 hover:bg-destructive/90"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex-1 space-y-2">
+                        {logoFile ? (
+                          <>
+                            <p className="text-sm font-medium">{logoFile.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {(logoFile.size / 1024).toFixed(2)} KB
+                            </p>
+                            <Button size="sm" onClick={handleUploadLogo} disabled={uploadingLogo}>
+                              {uploadingLogo ? (
+                                <>
+                                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                  Upload en cours...
+                                </>
+                              ) : (
+                                <>
+                                  <Upload className="h-4 w-4 mr-2" />
+                                  Uploader
+                                </>
+                              )}
+                            </Button>
+                          </>
+                        ) : (
+                          <Button size="sm" variant="outline" asChild>
+                            <label className="cursor-pointer">
+                              <Upload className="h-4 w-4 mr-2" />
+                              Changer le logo
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={handleLogoChange}
+                              />
+                            </label>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="border-2 border-dashed rounded-lg p-6 text-center hover:border-primary transition-colors">
+                      <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+                      <Button size="sm" variant="outline" asChild>
+                        <label className="cursor-pointer">
+                          Choisir un logo
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={handleLogoChange}
+                          />
+                        </label>
+                      </Button>
+                      <p className="text-xs text-muted-foreground mt-2">PNG ou JPG, max 2MB</p>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -236,7 +397,7 @@ const Configuration: React.FC = () => {
                   <Input
                     id="nomEntreprise"
                     value={config.nomEntreprise}
-                    onChange={(e) => handleChange('nomEntreprise', e.target.value)}
+                    onChange={e => handleChange('nomEntreprise', e.target.value)}
                   />
                 </div>
 
@@ -245,7 +406,7 @@ const Configuration: React.FC = () => {
                   <Input
                     id="adresse"
                     value={config.adresse}
-                    onChange={(e) => handleChange('adresse', e.target.value)}
+                    onChange={e => handleChange('adresse', e.target.value)}
                   />
                 </div>
 
@@ -254,7 +415,7 @@ const Configuration: React.FC = () => {
                   <Input
                     id="ville"
                     value={config.ville}
-                    onChange={(e) => handleChange('ville', e.target.value)}
+                    onChange={e => handleChange('ville', e.target.value)}
                   />
                 </div>
 
@@ -264,7 +425,7 @@ const Configuration: React.FC = () => {
                     <Input
                       id="telephone1"
                       value={config.telephone1}
-                      onChange={(e) => handleChange('telephone1', e.target.value)}
+                      onChange={e => handleChange('telephone1', e.target.value)}
                     />
                   </div>
                   <div className="space-y-2">
@@ -272,7 +433,7 @@ const Configuration: React.FC = () => {
                     <Input
                       id="telephone2"
                       value={config.telephone2}
-                      onChange={(e) => handleChange('telephone2', e.target.value)}
+                      onChange={e => handleChange('telephone2', e.target.value)}
                     />
                   </div>
                 </div>
@@ -283,7 +444,7 @@ const Configuration: React.FC = () => {
                     id="email"
                     type="email"
                     value={config.email}
-                    onChange={(e) => handleChange('email', e.target.value)}
+                    onChange={e => handleChange('email', e.target.value)}
                   />
                 </div>
               </CardContent>
@@ -292,9 +453,7 @@ const Configuration: React.FC = () => {
             <Card>
               <CardHeader>
                 <CardTitle>Informations légales</CardTitle>
-                <CardDescription>
-                  Données fiscales et juridiques
-                </CardDescription>
+                <CardDescription>Données fiscales et juridiques</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
@@ -302,7 +461,7 @@ const Configuration: React.FC = () => {
                   <Input
                     id="ice"
                     value={config.ice}
-                    onChange={(e) => handleChange('ice', e.target.value)}
+                    onChange={e => handleChange('ice', e.target.value)}
                   />
                 </div>
 
@@ -311,7 +470,7 @@ const Configuration: React.FC = () => {
                   <Input
                     id="rc"
                     value={config.rc}
-                    onChange={(e) => handleChange('rc', e.target.value)}
+                    onChange={e => handleChange('rc', e.target.value)}
                   />
                 </div>
 
@@ -320,7 +479,7 @@ const Configuration: React.FC = () => {
                   <Input
                     id="numeroTva"
                     value={config.numeroTva}
-                    onChange={(e) => handleChange('numeroTva', e.target.value)}
+                    onChange={e => handleChange('numeroTva', e.target.value)}
                   />
                 </div>
 
@@ -329,7 +488,7 @@ const Configuration: React.FC = () => {
                   <Input
                     id="patente"
                     value={config.patente}
-                    onChange={(e) => handleChange('patente', e.target.value)}
+                    onChange={e => handleChange('patente', e.target.value)}
                   />
                 </div>
 
@@ -338,7 +497,7 @@ const Configuration: React.FC = () => {
                   <Input
                     id="cnss"
                     value={config.cnss}
-                    onChange={(e) => handleChange('cnss', e.target.value)}
+                    onChange={e => handleChange('cnss', e.target.value)}
                   />
                 </div>
 
@@ -347,7 +506,7 @@ const Configuration: React.FC = () => {
                   <Input
                     id="rib"
                     value={config.rib}
-                    onChange={(e) => handleChange('rib', e.target.value)}
+                    onChange={e => handleChange('rib', e.target.value)}
                   />
                 </div>
               </CardContent>
@@ -355,29 +514,7 @@ const Configuration: React.FC = () => {
           </div>
         </TabsContent>
 
-        <TabsContent value="documents">
-          <Card>
-            <CardHeader>
-              <CardTitle>Mentions légales</CardTitle>
-              <CardDescription>
-                Ces mentions apparaîtront en pied de page de vos documents
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2">
-                <Label htmlFor="mentionsLegales">Mentions légales</Label>
-                <Textarea
-                  id="mentionsLegales"
-                  value={config.mentionsLegales}
-                  onChange={(e) => handleChange('mentionsLegales', e.target.value)}
-                  rows={4}
-                />
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-       <TabsContent value="apparence">
+        <TabsContent value="apparence">
           <Card>
             <CardHeader>
               <CardTitle>Personnalisation</CardTitle>
@@ -393,12 +530,12 @@ const Configuration: React.FC = () => {
                     id="couleurAccent"
                     type="color"
                     value={config.couleurAccent}
-                    onChange={(e) => handleChange('couleurAccent', e.target.value)}
+                    onChange={e => handleChange('couleurAccent', e.target.value)}
                     className="w-20 h-10 p-1 cursor-pointer"
                   />
                   <Input
                     value={config.couleurAccent}
-                    onChange={(e) => handleChange('couleurAccent', e.target.value)}
+                    onChange={e => handleChange('couleurAccent', e.target.value)}
                     className="w-32 font-mono"
                     placeholder="#a06464"
                   />
@@ -412,7 +549,6 @@ const Configuration: React.FC = () => {
                 </p>
               </div>
 
-              {/* Aperçu */}
               <div className="p-4 border rounded-lg space-y-4 bg-muted/30">
                 <p className="font-semibold">Aperçu :</p>
                 <div className="space-x-2">
@@ -421,7 +557,60 @@ const Configuration: React.FC = () => {
                   <Button variant="ghost">Bouton tertiaire</Button>
                 </div>
                 <p>
-                  Exemple de <span className="text-primary font-semibold">texte coloré</span> avec la couleur principale.
+                  Exemple de{' '}
+                  <span className="text-primary font-semibold">texte coloré</span> avec la couleur
+                  principale.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="parametres">
+          <Card>
+            <CardHeader>
+              <CardTitle>Champs des documents</CardTitle>
+              <CardDescription>
+                Activez ou désactivez certains champs dans les formulaires de devis et factures
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="flex items-center justify-between p-4 border rounded-lg">
+                <div className="space-y-0.5">
+                  <Label className="text-base">Date de l'événement</Label>
+                  <p className="text-sm text-muted-foreground">
+                    Afficher le champ "Date de l'événement" dans les formulaires de devis
+                  </p>
+                </div>
+                <Switch
+                  checked={config.afficherDateEvenement}
+                  onCheckedChange={() => handleBooleanToggle('afficherDateEvenement')}
+                />
+              </div>
+
+              <div className="flex items-center justify-between p-4 border rounded-lg">
+                <div className="space-y-0.5">
+                  <Label className="text-base">Nombre de jours</Label>
+                  <p className="text-sm text-muted-foreground">
+                    Afficher le champ "Nombre de jours" dans les lignes de devis et factures
+                  </p>
+                </div>
+                <Switch
+                  checked={config.afficherNombreJours}
+                  onCheckedChange={() => handleBooleanToggle('afficherNombreJours')}
+                />
+              </div>
+
+              <div className="bg-muted/50 border border-border rounded-lg p-4">
+                <p className="text-sm text-muted-foreground">
+                  <strong>Note :</strong> Les modifications seront appliquées après avoir cliqué sur
+                  "Enregistrer" en haut de la page.
+                  {!config.afficherNombreJours && (
+                    <span className="block mt-2 text-amber-600 dark:text-amber-500">
+                      ⚠️ Si vous désactivez "Nombre de jours", la valeur sera fixée à 1 pour tous
+                      les calculs.
+                    </span>
+                  )}
                 </p>
               </div>
             </CardContent>

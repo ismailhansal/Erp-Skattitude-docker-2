@@ -69,7 +69,7 @@ public function factures($clientId, $devisId)
 
     // Validation
     $validated = $request->validate([
-        'date_evenement' => 'required|date',
+        'date_evenement' => 'nullable|date',
         'condition_reglement' => 'required|string',
         'bon_commande' => 'nullable|string',
         'lignes' => 'required|array|min:1',
@@ -93,7 +93,7 @@ public function factures($clientId, $devisId)
         $devis = Devis::create([
             'client_id' => $client->id,
             'numero_devis' => $numero_devis,
-            'date_evenement' => $validated['date_evenement'],
+            'date_evenement' => $validated['date_evenement'] ?? null,
             'condition_reglement' => $validated['condition_reglement'],
             'bon_commande' => $validated['bon_commande'] ?? null,
             'statut' => 'en_attente',
@@ -159,7 +159,7 @@ $ligne_tva = ($ligne_total * $ligne['tva']) / 100;
 
     // 1️⃣ Update devis
     $devis->update([
-        'date_evenement' => $request->date_evenement,
+        'date_evenement' => $request->date_evenement ?? null,
         'condition_reglement' => $request->condition_reglement,
         'bon_commande' => $request->bon_commande,
         'sous_total' => $request->sous_total,

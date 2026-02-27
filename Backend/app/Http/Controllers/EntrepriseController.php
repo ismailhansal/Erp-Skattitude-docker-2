@@ -31,6 +31,8 @@ class EntrepriseController extends Controller
                 'CNSS' => '',
                 'RIB' => '',
                 'couleur_accent' => '#a06464',
+                'afficher_nombre_jours' => true,      // ✅ Valeur par défaut
+                'afficher_date_evenement' => true,    // ✅ Valeur par défaut
             ]);
         }
         
@@ -56,6 +58,8 @@ class EntrepriseController extends Controller
             'CNSS' => 'nullable|string',
             'RIB' => 'nullable|string',
             'couleur_accent' => 'nullable|string',
+            'afficher_nombre_jours' => 'nullable|boolean',      // ✅ Nouveau
+            'afficher_date_evenement' => 'nullable|boolean',    // ✅ Nouveau
         ]);
 
         // Vérifier si une entreprise existe déjà
@@ -92,6 +96,8 @@ class EntrepriseController extends Controller
             'CNSS' => 'nullable|string',
             'RIB' => 'nullable|string',
             'couleur_accent' => 'nullable|string',
+            'afficher_nombre_jours' => 'nullable|boolean',      // ✅ Nouveau
+            'afficher_date_evenement' => 'nullable|boolean',    // ✅ Nouveau
         ]);
 
         $entreprise->update($data);
@@ -104,5 +110,65 @@ class EntrepriseController extends Controller
         $entreprise = Entreprise::findOrFail($id);
         $entreprise->delete();
         return response()->json(['message' => 'Entreprise supprimée avec succès']);
+    }
+
+    // POST /api/entreprise/upload-logo - Upload du logo
+    public function uploadLogo(Request $request)
+    {
+        $request->validate([
+            'logo' => 'required|image|mimes:jpeg,png,jpg,gif|max:2048',
+        ]);
+
+        try {
+            $entreprise = Entreprise::first();
+
+            if (!$entreprise) {
+                return response()->json([
+                    'message' => 'Configuration entreprise introuvable. Veuillez d\'abord créer votre entreprise.'
+                ], 404);
+            }
+
+            // Chemin du dossier uploads dans Backend/
+            $uploadPath = base_path('uploads');
+            
+            // Créer le dossier s'il n'existe pas
+            if (!file_exists($uploadPath)) {
+                mkdir($uploadPath, 0755, true);
+            }
+
+            // Supprimer l'ancien logo s'il existe
+            $oldLogoPath = $uploadPath . '/logo.jpg';
+            $oldLogoPng = $uploadPath . '/logo.png';
+            $oldLogoGif = $uploadPath . '/logo.gif';
+            
+            if (file_exists($oldLogoPath)) unlink($oldLogoPath);
+            if (file_exists($oldLogoPng)) unlink($oldLogoPng);
+            if (file_exists($oldLogoGif)) unlink($oldLogoGif);
+
+            // Récupérer l'extension du fichier uploadé
+            $file = $request->file('logo');
+            $extension = $file->getClientOriginalExtension();
+            
+            // Toujours nommer le fichier "logo" + extension
+            $filename = 'logo.' . $extension;
+            
+            // Déplacer le fichier vers Backend/uploads/
+            $file->move($uploadPath, $filename);
+
+            // Mettre à jour la BDD avec le chemin relatif
+            $entreprise->logo = '/uploads/' . $filename;
+            $entreprise->save();
+
+            return response()->json([
+                'message' => 'Logo uploadé avec succès',
+                'logo' => $entreprise->logo,
+            ], 200);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Erreur lors de l\'upload du logo',
+                'error' => $e->getMessage()
+            ], 500);
+        }
     }
 }

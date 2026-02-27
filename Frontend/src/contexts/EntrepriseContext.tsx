@@ -20,6 +20,8 @@ export interface ConfigurationEntreprise {
   logo?: string;
   mentions_legales?: string;
   couleur_accent?: string;
+  afficher_nombre_jours: boolean;      // ✅ Ajouter
+  afficher_date_evenement: boolean;    // ✅ Ajouter
 }
 
 interface EntrepriseContextType {

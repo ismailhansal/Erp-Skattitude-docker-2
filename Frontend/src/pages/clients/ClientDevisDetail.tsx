@@ -14,6 +14,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { DevisPrintView } from '@/components/documents/DevisPrintView';
 import { BonLivraisonPrintView } from '@/components/documents/BonLivraisonPrintView';
 import { useDevisDetail } from '@/hooks/useDevisDetail';
+import { useEntrepriseContext } from '@/contexts/EntrepriseContext'; // ✅ Ajouter
+import api from '@/lib/axios';
 
 const formatSafeDate = (date: Date | null, formatStr: string = 'dd MMMM yyyy'): string => {
   if (!date || !isValid(date)) return 'Date non disponible';
@@ -28,8 +30,15 @@ const ClientDevisDetail: React.FC = () => {
   const [showDevisPrint, setShowDevisPrint] = useState(false);
   const [showBLPrint, setShowBLPrint] = useState(false);
 
+  // ✅ Récupérer la config entreprise
+  const { config } = useEntrepriseContext();
+
   // ✅ Hook React Query
   const { devis, client, facturesAssociees, isLoading } = useDevisDetail(clientId!, devisId!);
+
+  // ✅ Vérifier les paramètres d'affichage
+  const afficherDateEvenement = config?.afficher_date_evenement ?? true;
+  const afficherNombreJours = config?.afficher_nombre_jours ?? true;
 
   const formatCurrency = (amount: number) => {
     const safeAmount = Number(amount) || 0;
@@ -37,7 +46,11 @@ const ClientDevisDetail: React.FC = () => {
   };
 
   const downloadDevisPDF = () => {
-    window.open(`http://127.0.0.1:8000/api/devis/${devisId}/pdf`, '_blank');
+    window.open(`${api.defaults.baseURL}/api/devis/${devisId}/pdf`, '_blank');
+  };
+
+  const downloadBonLivraisonPDF = () => {
+    window.open(`${api.defaults.baseURL}/api/devis/${devisId}/bon-livraison/pdf`, '_blank');
   };
 
   if (isLoading) {
@@ -88,20 +101,10 @@ const ClientDevisDetail: React.FC = () => {
         }}
         actions={
           <div className="flex gap-2 flex-wrap">
-            <Dialog open={showBLPrint} onOpenChange={setShowBLPrint}>
-              <DialogTrigger asChild>
-                <Button variant="outline">
-                  <Truck className="h-4 w-4 mr-2" />
-                  Bon de livraison
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="max-w-4xl max-h-[90vh] overflow-auto bg-card">
-                <DialogHeader>
-                  <DialogTitle>Bon de livraison</DialogTitle>
-                </DialogHeader>
-                <BonLivraisonPrintView devis={devis} client={client} />
-              </DialogContent>
-            </Dialog>
+            <Button variant="outline" onClick={downloadBonLivraisonPDF}>
+              <Truck className="h-4 w-4 mr-2" />
+              Bon de livraison
+            </Button>
 
             <Button variant="outline" onClick={downloadDevisPDF}>
               <Printer className="h-4 w-4 mr-2" />
@@ -126,7 +129,8 @@ const ClientDevisDetail: React.FC = () => {
         }
       />
 
-      {isPast && (
+      {/* ✅ Afficher l'alerte seulement si "Date événement" est activée */}
+      {afficherDateEvenement && isPast && (
         <Card className="border-destructive bg-destructive/5">
           <CardContent className="py-4 flex gap-2 items-center text-destructive">
             <Calendar className="h-5 w-5" />
@@ -158,12 +162,17 @@ const ClientDevisDetail: React.FC = () => {
                 <p className="text-sm text-muted-foreground">Date de création</p>
                 <p className="font-medium text-foreground">{formatSafeDate(devis.dateCreation)}</p>
               </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Date de l'événement</p>
-                <p className={`font-medium ${isPast ? 'text-destructive' : 'text-foreground'}`}>
-                  {formatSafeDate(devis.dateEvenement)}
-                </p>
-              </div>
+              
+              {/* ✅ Afficher seulement si activé */}
+              {afficherDateEvenement && (
+                <div>
+                  <p className="text-sm text-muted-foreground">Date de l'événement</p>
+                  <p className={`font-medium ${isPast ? 'text-destructive' : 'text-foreground'}`}>
+                    {formatSafeDate(devis.dateEvenement)}
+                  </p>
+                </div>
+              )}
+              
               <div>
                 <p className="text-sm text-muted-foreground">Condition de règlement</p>
                 <p className="font-medium text-foreground">{devis.condition_reglement || 'N/A'}</p>
@@ -188,7 +197,12 @@ const ClientDevisDetail: React.FC = () => {
                       <tr>
                         <th className="text-left p-3 font-medium text-foreground">Description</th>
                         <th className="text-center p-3 font-medium text-foreground">Qté</th>
-                        <th className="text-center p-3 font-medium text-foreground">Jours</th>
+                        
+                        {/* ✅ Afficher colonne seulement si activé */}
+                        {afficherNombreJours && (
+                          <th className="text-center p-3 font-medium text-foreground">Jours</th>
+                        )}
+                        
                         <th className="text-right p-3 font-medium text-foreground">Prix unit.</th>
                         <th className="text-right p-3 font-medium text-foreground">TVA</th>
                         <th className="text-right p-3 font-medium text-foreground">Total HT</th>
@@ -197,7 +211,7 @@ const ClientDevisDetail: React.FC = () => {
                     <tbody>
                       {devis.lignes.map((ligne: any, index: number) => {
                         const qte = Number(ligne.quantiteHotesses) || 0;
-                        const jours = Number(ligne.nombreJours) || 0;
+                        const jours = afficherNombreJours ? (Number(ligne.nombreJours) || 0) : 1; // ✅
                         const prix = Number(ligne.prixUnitaire) || 0;
                         const total = qte * jours * prix;
 
@@ -205,7 +219,12 @@ const ClientDevisDetail: React.FC = () => {
                           <tr key={ligne.id || index} className="border-t border-border">
                             <td className="p-3 text-foreground">{ligne.description || 'N/A'}</td>
                             <td className="p-3 text-center text-foreground">{qte}</td>
-                            <td className="p-3 text-center text-foreground">{jours}</td>
+                            
+                            {/* ✅ Afficher cellule seulement si activé */}
+                            {afficherNombreJours && (
+                              <td className="p-3 text-center text-foreground">{jours}</td>
+                            )}
+                            
                             <td className="p-3 text-right text-foreground">{formatCurrency(prix)}</td>
                             <td className="p-3 text-right text-foreground">{ligne.tva || 0}%</td>
                             <td className="p-3 text-right font-medium text-foreground">

@@ -356,7 +356,7 @@ const handleSubmit = async (e: React.FormEvent) => {
                   id="telephone"
                   value={formData.telephone}
                   onChange={(e) => setFormData({ ...formData, telephone: e.target.value })}
-                  required
+                  
                 />
               </div>
               <div className="space-y-2">
@@ -366,7 +366,7 @@ const handleSubmit = async (e: React.FormEvent) => {
                   type="email"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  required
+                  
                 />
               </div>
             </div>

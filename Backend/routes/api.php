@@ -7,6 +7,7 @@ use App\Http\Controllers\ClientController;
 use App\Http\Controllers\DevisController;
 use App\Http\Controllers\FactureController;
 use App\Http\Controllers\BonLivraisonController;
+use App\Http\Controllers\Pdf\BonLivraisonPdfController;
 use App\Http\Controllers\EntrepriseController;
 use App\Http\Controllers\Pdf\DevisPdfController;
 use App\Http\Controllers\Pdf\FacturePdfController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\Pdf\FacturePdfController;
 Route::middleware(['web', 'auth'])->get('/user', function (Request $request) {
     return $request->user();
 });
+Route::get('/entreprise', [EntrepriseController::class, 'index']); // Récupérer
 
 Route::middleware(['web', 'auth'])->group(function () {
 
@@ -68,7 +70,6 @@ Route::put('/clients/{client}/factures/{facture}', [FactureController::class, 'u
 
 
 // Routes pour l'entreprise (config)
-Route::get('/entreprise', [EntrepriseController::class, 'index']); // Récupérer
 Route::post('/entreprise', [EntrepriseController::class, 'store']); // Créer
 Route::put('/entreprise/{id}', [EntrepriseController::class, 'update']); // Mettre à jour
 Route::delete('/entreprise/{id}', [EntrepriseController::class, 'destroy']);
@@ -87,5 +88,25 @@ Route::delete('/clients/{client}/devis/{devisId}', [DevisController::class, 'des
 
 // Supprimer une facture spécifique d'un client
 Route::delete('/clients/{client}/factures/{factureId}', [FactureController::class, 'destroy']);
+
+Route::get('/backup-download', function () {
+    $fileName = 'skattitude_backup.sql';
+    $filePath = storage_path($fileName);
+
+    // Lancer mysqldump
+    $dbUser = env('DB_USERNAME', 'root');
+    $dbPass = env('DB_PASSWORD', '');
+    $dbName = env('DB_DATABASE', 'skattitude');
+
+    $command = "mysqldump -u{$dbUser} -p{$dbPass} {$dbName} > {$filePath}";
+    exec($command);
+
+    // Retourner le fichier en téléchargement
+    return response()->download($filePath)->deleteFileAfterSend(true);
+});
+
+Route::get('/devis/{devis}/bon-livraison/pdf', [BonLivraisonPdfController::class, 'download']);
+Route::post('/entreprise/upload-logo', [EntrepriseController::class, 'uploadLogo']);
+
 
 });

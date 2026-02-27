@@ -242,12 +242,13 @@ const DevisPage: React.FC = () => {
       <PageHeader
         title="Devis"
         description="Gérez tous vos devis clients"
+        /*
         actions={
           <Button onClick={() => navigate('/devis/nouveau')}>
             <Plus className="h-4 w-4 mr-2" />
             Nouveau devis
           </Button>
-        }
+        }*/
       />
 
       {/* Search */}

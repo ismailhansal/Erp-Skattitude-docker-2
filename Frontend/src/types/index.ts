@@ -85,6 +85,9 @@ export interface ConfigurationEntreprise {
   email: string;
   couleurAccent: string;
   mentionsLegales: string;
+  afficher_nombre_jours:boolean;
+  afficher_date_evenement: boolean;
+
 }
 
 export type UserRole = 'admin' | 'utilisateur';

@@ -11,10 +11,14 @@ import { Separator } from '@/components/ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { LigneDocument } from '@/types';
 import { useDevisForm } from '@/hooks/useDevisForm';
+import { useEntrepriseContext } from '@/contexts/EntrepriseContext'; // ✅ Ajouter
 
 const ClientDevisForm: React.FC = () => {
   const { clientId, devisId } = useParams<{ clientId: string; devisId?: string }>();
   const navigate = useNavigate();
+
+  // ✅ Récupérer la config entreprise
+  const { config } = useEntrepriseContext();
 
   // ✅ Hook React Query
   const { client, devisData, isLoading, saveDevis, isSaving } = useDevisForm(clientId!, devisId);
@@ -28,10 +32,14 @@ const ClientDevisForm: React.FC = () => {
     { description: '', quantiteHotesses: 1, nombreJours: 1, prixUnitaire: '', tva: 20 },
   ]);
 
+  // ✅ Vérifier les paramètres d'affichage
+  const afficherDateEvenement = config?.afficher_date_evenement ?? true;
+  const afficherNombreJours = config?.afficher_nombre_jours ?? true;
+
   // Charger les données du devis si édition
   useEffect(() => {
     if (devisData && isEdit) {
-      setDateEvenement(devisData.date_evenement);
+      setDateEvenement(devisData.date_evenement || '');
       setConditionReglement(devisData.condition_reglement);
       setBonCommande(devisData.bon_commande || '');
       setLignes(
@@ -51,9 +59,12 @@ const ClientDevisForm: React.FC = () => {
     let montantTva = 0;
 
     lignes.forEach(l => {
+      // ✅ Si "nombre de jours" est désactivé, considérer 1 jour par défaut
+      const jours = afficherNombreJours ? (Number(l.nombreJours) || 0) : 1;
+      
       const total =
         (Number(l.quantiteHotesses) || 0) *
-        (Number(l.nombreJours) || 0) *
+        jours *
         (Number(l.prixUnitaire) || 0);
       sousTotal += total;
       montantTva += (total * l.tva) / 100;
@@ -86,13 +97,13 @@ const ClientDevisForm: React.FC = () => {
 
     const payload = {
       client_id: clientId,
-      date_evenement: dateEvenement,
+      date_evenement: afficherDateEvenement ? dateEvenement : null, // ✅ null si désactivé
       condition_reglement: conditionReglement,
       bon_commande: bonCommande,
       lignes: lignes.map(l => ({
         description: l.description,
         quantite: l.quantiteHotesses,
-        nombre_jours: l.nombreJours,
+        nombre_jours: afficherNombreJours ? l.nombreJours : 1, // ✅ 1 si désactivé
         prix_unitaire: l.prixUnitaire,
         tva: l.tva,
       })),
@@ -139,16 +150,19 @@ const ClientDevisForm: React.FC = () => {
                   <Input value={client.nom_societe} disabled className="bg-muted" />
                 </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="dateEvenement">Date de l'événement *</Label>
-                  <Input 
-                    id="dateEvenement" 
-                    type="date" 
-                    value={dateEvenement} 
-                    onChange={e => setDateEvenement(e.target.value)} 
-                    required
-                  />
-                </div>
+                {/* ✅ Afficher seulement si activé */}
+                {afficherDateEvenement && (
+                  <div className="space-y-2">
+                    <Label htmlFor="dateEvenement">Date de l'événement *</Label>
+                    <Input 
+                      id="dateEvenement" 
+                      type="date" 
+                      value={dateEvenement} 
+                      onChange={e => setDateEvenement(e.target.value)} 
+                      required
+                    />
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   <Label htmlFor="conditionReglement">Condition de règlement</Label>
@@ -215,7 +229,12 @@ const ClientDevisForm: React.FC = () => {
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {/* ✅ Grille adaptative selon les paramètres */}
+                    <div className={`grid gap-4 ${
+                      afficherNombreJours 
+                        ? 'grid-cols-2 md:grid-cols-4' 
+                        : 'grid-cols-2 md:grid-cols-3'
+                    }`}>
                       <div className="space-y-2">
                         <Label>Quantité hôtes/hôtesses</Label>
                         <Input
@@ -225,15 +244,20 @@ const ClientDevisForm: React.FC = () => {
                           onChange={(e) => updateLigne(index, 'quantiteHotesses', parseInt(e.target.value) || 1)}
                         />
                       </div>
-                      <div className="space-y-2">
-                        <Label>Nombre de jours</Label>
-                        <Input
-                          type="number"
-                          min="1"
-                          value={ligne.nombreJours}
-                          onChange={(e) => updateLigne(index, 'nombreJours', parseInt(e.target.value) || 1)}
-                        />
-                      </div>
+                      
+                      {/* ✅ Afficher seulement si activé */}
+                      {afficherNombreJours && (
+                        <div className="space-y-2">
+                          <Label>Nombre de jours</Label>
+                          <Input
+                            type="number"
+                            min="1"
+                            value={ligne.nombreJours}
+                            onChange={(e) => updateLigne(index, 'nombreJours', parseInt(e.target.value) || 1)}
+                          />
+                        </div>
+                      )}
+                      
                       <div className="space-y-2">
                         <Label>Prix unitaire (MAD)</Label>
                         <Input
@@ -271,7 +295,7 @@ const ClientDevisForm: React.FC = () => {
                       <span className="font-semibold text-foreground">
                         {formatCurrency(
                           (Number(ligne.quantiteHotesses) || 0) *
-                          (Number(ligne.nombreJours) || 0) *
+                          (afficherNombreJours ? (Number(ligne.nombreJours) || 0) : 1) *
                           (Number(ligne.prixUnitaire) || 0)
                         )}
                       </span>

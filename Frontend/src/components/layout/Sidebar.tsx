@@ -16,8 +16,9 @@ import {
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { useEntrepriseContext } from '@/contexts/EntrepriseContext';
 import { Button } from '@/components/ui/button';
-import logo from '@/assets/logo.png';
+import api from '@/lib/axios';
 
 interface NavItem {
   icon: React.ElementType;
@@ -39,6 +40,13 @@ export const Sidebar: React.FC = () => {
   const location = useLocation();
   const { theme, toggleTheme } = useTheme();
   const { logout } = useAuth();
+  const { config } = useEntrepriseContext();
+
+  // ✅ Sans fallback (comme tu voulais)
+  const logoUrl = config?.logo 
+    ? `${api.defaults.baseURL}${config.logo}` 
+    : '';
+  const entrepriseName = config?.nom || '';
 
   return (
     <aside
@@ -50,10 +58,17 @@ export const Sidebar: React.FC = () => {
       {/* Logo */}
       <div className="flex items-center justify-center h-20 border-b border-border px-4">
         <Link to="/dashboard" className="flex items-center gap-3">
-          <img src={logo} alt="Skattitude" className="h-10 w-10 object-contain" />
-          {!collapsed && (
+          {/* ✅ Afficher seulement si logoUrl existe */}
+          {logoUrl && (
+            <img 
+              src={logoUrl} 
+              alt={entrepriseName} 
+              className="h-10 w-10 object-contain"
+            />
+          )}
+          {!collapsed && entrepriseName && (
             <span className="font-serif text-xl font-semibold text-foreground">
-              Skattitude
+              {entrepriseName}
             </span>
           )}
         </Link>
